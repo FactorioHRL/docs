@@ -1,0 +1,301 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage{geometry}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage{hyperref}
+
+\geometry{margin=2.5cm}
+\emergencystretch=2em
+\hypersetup{hidelinks}
+\setlist[itemize]{leftmargin=1.5em, itemsep=0.25em, topsep=0.25em}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=0.25em, topsep=0.25em}
+
+\title{Raport semestralny\\
+projektu badawczego\\
+\textit{Hierarchiczne wieloagentowe uczenie ze wzmocnieniem do optymalizacji łańcuchów produkcyjnych w środowisku Factorio}}
+\author{Igor Józefowicz \and Adam Zarzycki \and Szymon Zaborowski}
+\date{Opiekun projektu: mgr inż. Szymon Zaporowski\\[1em]
+Stan po pierwszym semestrze, czerwiec 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Celem projektu jest opracowanie architektury agentowej opartej na hierarchicznym uczeniu ze wzmocnieniem oraz koordynacji wieloagentowej dla zadań długohoryzontowego planowania i optymalizacji produkcji w środowisku \textit{Factorio Learning Environment} (FLE). Po pierwszym semestrze projekt znajduje się na etapie przygotowawczo-eksperymentalnym: wykonano przegląd literatury, w tym systematyczny przegląd literatury (SLR), przeanalizowano benchmark FLE, zaprojektowano własny eksperyment badawczy dla modeli \textit{open-weights}, przygotowano środowisko uruchomieniowe oraz przeprowadzono eksperymenty wstępne. Wstępne wyniki wskazują, że testowane modele otwarte nie stanowią obecnie pełnowartościowej alternatywy dla silniejszych modeli własnościowych w zadaniach Factorio. W drugim semestrze główny nacisk powinien zostać położony na implementację i ewaluację komponentów RL/HRL/MARL oraz na dalsze porządkowanie protokołu badawczego.
+\end{abstract}
+
+\section*{Cel i zakres raportu}
+
+Niniejszy raport ma charakter przejściowy i podsumowuje stan realizacji projektu po pierwszym semestrze prac. Obejmuje on: przypomnienie celu projektu, opis wykonanych działań badawczych i technicznych, omówienie najważniejszych wyników cząstkowych, wnioski z prac realizowanych w ramach przedmiotu Metody Badawcze w Informatyce (MBwI), zakres prac wykonanych przez poszczególnych członków zespołu oraz plan działań na drugi semestr.
+
+Raport nie przedstawia końcowych wyników badawczych docelowej architektury HRL/MARL, ponieważ zasadnicza faza implementacyjna i porównawcza pozostaje do wykonania w drugim semestrze.
+
+\section*{Kontekst projektu}
+
+Projekt dotyczy wykorzystania hierarchicznego wieloagentowego uczenia ze wzmocnieniem do optymalizacji łańcuchów produkcyjnych w środowisku Factorio. Factorio stanowi złożony, deterministyczny symulator procesów wytwórczych, w którym agent musi pozyskiwać surowce, planować produkcję, rozwijać technologię, zarządzać logistyką i skalować fabrykę. Z tego względu środowisko dobrze nadaje się do badania problemów długohoryzontowego planowania, koordynacji wielu działań oraz optymalizacji procesów produkcyjnych~\cite{kant2025}.
+
+Głównym środowiskiem eksperymentalnym projektu jest \textit{Factorio Learning Environment}. FLE udostępnia agentowi interfejs programistyczny, przez który może on obserwować stan świata i wykonywać działania w środowisku gry. Benchmark wykorzystuje między innymi metryki takie jak \textit{Production Score}, opisujący produktywność ekonomiczną agenta, oraz \textit{Milestones}, opisujące postęp technologiczny i osiągane etapy rozwoju produkcji~\cite{hopkins2025}.
+
+Z perspektywy projektu istotne jest to, że nawet silne modele językowe nie rozwiązują w pełni problemów stawianych przez FLE~\cite{hopkins2025}. Otwiera to przestrzeń dla podejść opartych na klasycznym RL, HRL, MARL oraz rozwiązaniach hybrydowych, w których model językowy może pełnić funkcję planera wysokiego poziomu, a polityki RL realizują działania niskiego poziomu.
+
+\section*{Stan realizacji po pierwszym semestrze}
+
+\subsection*{Przegląd literatury i SLR}
+
+W pierwszym semestrze wykonano przegląd literatury dotyczącej uczenia ze wzmocnieniem, hierarchicznego RL, wieloagentowego RL, środowisk symulacyjnych oraz zastosowań RL/MARL w harmonogramowaniu produkcji~\cite{mnih2015, pateria2021, rashid2018, jang2024}. Szczególny nacisk położono na prace związane z Factorio Learning Environment, długohoryzontowym planowaniem, koordynacją wielu agentów oraz możliwością transferu uzyskanych polityk do problemów produkcyjnych.
+
+W ramach systematycznego przeglądu literatury określono pytania badawcze dotyczące:
+\begin{itemize}
+\item architektur HRL i sposobów dekompozycji problemu,
+\item mechanizmów koordynacji wieloagentowej,
+\item projektowania przestrzeni obserwacji, akcji i funkcji nagrody,
+\item możliwości transferu rozwiązań do problemów harmonogramowania produkcji, takich jak FJSP/FJSSP.
+\end{itemize}
+
+Przegląd objął trzy główne źródła literatury: Google Scholar, IEEE Xplore oraz arXiv. W ramach procesu selekcji zidentyfikowano 355 rekordów, po usunięciu duplikatów pozostało 290 prac, do oceny pełnotekstowej zakwalifikowano 95 artykułów, a ostateczna próba badawcza po zastosowaniu kryteriów jakości i etapu \textit{snowballingu} objęła 38 publikacji~\cite{slr2026}.
+
+Ważnym wynikiem SLR było potwierdzenie luki badawczej dotyczącej małych modeli \textit{open-weights} w środowisku FLE. W pracach referencyjnych analizowano głównie duże modele własnościowe albo modele znacznie większe niż te, które zespół mógł realnie uruchamiać lokalnie. Brakowało natomiast wiarygodnych wyników pokazujących, czy mniejsze modele otwarte mogą być praktyczną alternatywą w tym projekcie.
+
+\subsection*{Analiza benchmarku FLE}
+
+Zespół przeanalizował artykuł opisujący \textit{Factorio Learning Environment}. Celem było nie tylko streszczenie pracy referencyjnej, ale także zrozumienie jej projektu badawczego: problemu, metryk, sposobu ewaluacji, ograniczeń i elementów możliwych do wykorzystania we własnym protokole~\cite{hopkins2025, review2026}.
+
+Za najważniejsze mocne strony FLE uznano:
+\begin{itemize}
+\item trudność benchmarku i brak szybkiego nasycenia przez obecne modele,
+\item możliwość badania planowania długoterminowego i optymalizacji zasobów,
+\item połączenie metryki ciągłej \textit{Production Score} z dyskretnymi kamieniami milowymi,
+\item dostępność interfejsu programistycznego umożliwiającego prowadzenie eksperymentów z agentami.
+\end{itemize}
+
+Jednocześnie zidentyfikowano ograniczenia istotne dla własnych badań:
+\begin{itemize}
+\item interfejs API nie odpowiada bezpośrednio sposobowi, w jaki gra człowiek,
+\item eksperymenty referencyjne były kosztowne obliczeniowo i finansowo,
+\item pełna replikacja ustawień referencyjnych jest trudna przy ograniczonych zasobach zespołu,
+\item skracanie trajektorii lub zmniejszanie liczby powtórzeń może ograniczać porównywalność wyników.
+\end{itemize}
+
+\subsection*{Przygotowanie środowiska eksperymentalnego}
+
+Znaczna część prac pierwszego semestru miała charakter infrastrukturalny. Zespół skonfigurował środowisko FLE lokalnie, przetestował jego działanie oraz rozpoczął prace nad dostosowaniem środowiska do własnych potrzeb badawczych. Uruchamiano środowisko między innymi w trybie tekstowym, aby ograniczyć zużycie zasobów i uprościć prowadzenie eksperymentów.
+
+Przygotowano również własny projekt eksperymentu dla modeli \textit{open-weights}. Wstępnie wybrano modele:
+\begin{itemize}
+\item Qwen 3.5 4B,
+\item Qwen 3.5 9B,
+\item Llama 3.1 8B.
+\end{itemize}
+
+Dobór modeli oparto na ograniczeniach praktycznych, takich jak możliwość lokalnego uruchomienia, zużycie pamięci VRAM, liczba parametrów oraz zgodność interfejsu z FLE. Eksperyment zaprojektowano jako porównanie modeli w środowisku symulacyjnym przy użyciu metryk raportowanych przez FLE, takich jak:
+\begin{itemize}
+    \item \textit{Total Progs},
+    \item \textit{Error Rate},
+    \item \textit{Average \% of Lines},
+    \item \textit{Overall Assert Success}.
+\end{itemize}
+
+\subsection*{Eksperymenty własne i wyniki wstępne}
+
+W pierwszym semestrze przeprowadzono eksperymenty wstępne i pilotażowe w FLE. Testy dotyczyły przede wszystkim podstawowych zadań produkcyjnych, takich jak \texttt{iron\_ore\_throughput} oraz \texttt{iron\_plate\_throughput}. Celem pilotażu było sprawdzenie, czy procedura badawcza jest wykonalna technicznie, jaki jest czas działania modeli oraz czy uzyskiwane logi pozwalają oceniać zachowanie agentów~\cite{pilot2026}.
+
+Pilotaż pokazał, że lokalne uruchomienie modeli \textit{open-weights} jest możliwe, ale ich praktyczna użyteczność jest ograniczona. Największym problemem okazał się czas działania. Dla modelu Qwen 3.5 9B osiągnięcie kroku 10 zajęło 2145 sekund, czyli około 35 minut. Liniowa estymacja pełnej trajektorii 64 kroków dawała około 3 godzin i 49 minut na pojedyncze uruchomienie, a dla ustawienia \textit{pass@8} około 30 godzin i 30 minut dla jednego modelu i jednego zadania. Dla modelu Llama 3.1 8B przebieg 32-krokowy trwał około 2 godzin, co dawało szacunkowo około 4 godzin dla trajektorii 64 kroków i około 32 godzin dla \textit{pass@8}.
+
+Wyniki jakościowe również były ograniczone. Model Llama 3.1 8B nie poradził sobie z podstawowym zadaniem \texttt{iron\_ore\_throughput}; mimo wykonania trajektorii testowej nie osiągnął wymaganej produkcji, a wynik końcowy pozostał zerowy. Model Qwen 3.5 9B radził sobie lepiej z podstawową interakcją ze środowiskiem, ale nadal wyraźnie odstawał od dużych modeli własnościowych pod względem stabilności, planowania i konsekwentnej realizacji celu produkcyjnego.
+
+Wstępny wniosek z eksperymentów jest następujący: testowane modele \textit{open-weights} poniżej 10B parametrów nie stanowią obecnie pełnowartościowej alternatywy dla silniejszych modeli własnościowych w zadaniach Factorio. Nie oznacza to jednak porażki projektu. Wynik ten pozwala lepiej ukierunkować drugi semestr: zamiast skupiać się wyłącznie na dalszym testowaniu małych LLM, należy rozwijać właściwe komponenty RL/HRL/MARL i traktować modele językowe ewentualnie jako wsparcie planowania wysokiego poziomu.
+
+\section*{Znaczenie prac wykonanych w ramach MBwI}
+
+Część prac metodologicznych została wykonana w ramach przedmiotu Metody Badawcze w Informatyce (MBwI). Nie były to jednak działania oderwane od projektu. Zadania realizowane na MBwI zostały wykorzystane jako konkretne elementy przygotowania projektu badawczego.
+
+\subsection*{MBwI1 -- systematyczny przegląd literatury}
+
+W ramach pierwszego etapu przygotowano plan systematycznego przeglądu literatury oraz jego wstępne wyniki. Zdefiniowano pytania badawcze, słowa kluczowe, łańcuchy wyszukiwania, bazy literatury, kryteria włączenia i wykluczenia, kryteria jakości oraz sposób ekstrakcji danych~\cite{slr2026}.
+
+Dzięki temu projekt uzyskał uporządkowaną podstawę literaturową. SLR pomógł także wskazać lukę badawczą dotyczącą wykorzystania mniejszych modeli otwartych w FLE oraz uporządkować potencjalne kierunki dalszych prac: HRL, MARL, podejścia hybrydowe LLM+RL oraz transfer do harmonogramowania produkcji.
+
+\subsection*{MBwI2 -- projekt badania i pilotaż}
+
+W drugim etapie przygotowano projekt własnego badania oraz wykonano pilotaż. Ten etap był bezpośrednio związany z eksperymentami na modelach \textit{open-weights}. Sformułowano pytanie badawcze, hipotezę, kryteria wyboru modeli, zmienne zależne i zakłócające, metryki oraz plan wykonania eksperymentu~\cite{pilot2026}.
+
+Pilotaż był szczególnie ważny, ponieważ pokazał realne ograniczenia czasowe i sprzętowe. Ujawnił, że pełne testowanie modeli w ustawieniach zbliżonych do referencyjnych może być zbyt kosztowne dla zespołu, a więc w drugim semestrze konieczne będzie bardziej selektywne podejście do doboru modeli, zadań i długości trajektorii.
+
+\subsection*{MBwI3 -- analiza artykułu referencyjnego}
+
+W trzecim etapie przeanalizowano artykuł \textit{Factorio Learning Environment}. Zespół ocenił strukturę pracy, jej metodykę, metryki, wyniki, ograniczenia oraz wartość jako punktu odniesienia dla własnego projektu~\cite{review2026}.
+
+Najważniejszym praktycznym skutkiem tej analizy było lepsze zrozumienie, które elementy benchmarku FLE warto wykorzystać bezpośrednio, a które wymagają ostrożności. Dotyczy to szczególnie kosztów eksperymentów, ograniczeń interfejsu API, liczby powtórzeń oraz porównywalności wyników uzyskanych na skróconych trajektoriach.
+
+\section*{Wnioski cząstkowe po pierwszym semestrze}
+
+Po pierwszym semestrze można sformułować następujące wnioski:
+
+\begin{itemize}
+\item Projekt zakończył etap wstępnego rozpoznania problemu i przeszedł do etapu przygotowania właściwych eksperymentów.
+\item Literatura potwierdza zasadność badania HRL i MARL w kontekście długohoryzontowego planowania oraz optymalizacji procesów produkcyjnych.
+\item FLE jest właściwym, ale wymagającym środowiskiem badawczym. Pełne eksperymenty są kosztowne czasowo i wymagają ostrożnego planowania.
+\item Małe modele \textit{open-weights} można uruchamiać w FLE, ale ich czas działania i jakość wyników są obecnie niewystarczające, aby traktować je jako pełny zamiennik modeli własnościowych.
+\item W drugim semestrze należy skoncentrować się na politykach RL/HRL/MARL, a nie wyłącznie na dalszym porównywaniu LLM.
+\item Modele językowe mogą nadal być użyteczne jako komponent planowania wysokiego poziomu, generator subcelów lub element architektury hybrydowej, ale nie powinny być jedynym mechanizmem sterowania agentem.
+\end{itemize}
+
+\section*{Plan prac na drugi semestr}
+
+W drugim semestrze planowane jest przejście od etapu przygotowawczo-pilotażowego do etapu implementacyjno-ewaluacyjnego. Priorytetem będzie opracowanie wykonalnego protokołu badawczego, który zachowa sens porównawczy względem FLE, ale będzie dopasowany do dostępnych zasobów obliczeniowych i czasowych zespołu.
+
+Planowany zakres prac obejmuje:
+\begin{itemize}
+\item dokończenie dostosowania środowiska FLE do eksperymentów z klasycznym RL;
+\item doprecyzowanie przestrzeni stanów, akcji i funkcji nagrody dla prostszych polityk bazowych;
+\item dalsze eksperymenty z prostymi politykami i sub-politykami;
+\item przygotowanie podstawowej architektury hierarchicznej typu \textit{manager--worker}~\cite{pateria2021};
+\item analizę możliwości wykorzystania rozwiązań inspirowanych MineDojo/Voyager~\cite{minedojo2022, voyager2023} do komunikacji między plannerem wysokiego poziomu a modelami wykonawczymi;
+\item implementację i ewaluację wybranych podejść RL/MARL, w szczególności takich jak PPO/MAPPO~\cite{schulman2017, yu2022} lub inne podejścia dopasowane do możliwości środowiska;
+\item ograniczenie pełnych eksperymentów do najlepiej rokujących modeli i zadań;
+\item uporządkowanie repozytorium, konfiguracji eksperymentów i dokumentacji;
+\item przygotowanie materiałów do raportu końcowego oraz ewentualnej publikacji.
+\end{itemize}
+
+Celem minimalnym na drugi semestr jest uruchomienie i porównanie co najmniej jednej sensownej ścieżki przejścia od prostych polityk do bardziej złożonej architektury hierarchicznej. Celem rozszerzonym pozostaje przygotowanie porównania względem podejść czysto językowych oraz wstępna analiza transferu do uproszczonych problemów harmonogramowania produkcji.
+
+\section*{Zakres prac wykonanych przez zespół}
+
+\subsection*{Szymon Zaborowski}
+
+\begin{itemize}
+\item Analiza literatury związanej z projektem.
+\item Lokalne eksperymenty z \textit{Factorio Learning Environment}.
+\item Praca nad dostosowaniem środowiska \textit{gymnasium} dostępnego w FLE do potrzeb projektu.
+\item Wyizolowanie środowiska na potrzeby dalszych eksperymentów.
+\item Prace nad integracją modeli tradycyjnych.
+\item Eksperymenty z prostymi politykami i trenowaniem modeli.
+\item Dalsze prace nad definiowaniem polityk i ich integracją ze środowiskiem \textit{gymnasium}.
+\item Przygotowanie prezentacji na podsumowanie pierwszego semestru zespołowego projektu badawczego.
+\item Przygotowanie plakatu.
+\item Prezentowanie podczas podsumowania pierwszego semestru zespołowego projektu badawczego.
+\item Współpraca przy przygotowaniu raportów na MBwI1 i MBwI3.
+\end{itemize}
+
+\subsection*{Adam Zarzycki}
+
+\begin{itemize}
+\item Analiza literatury ze szczególnym naciskiem na tradycyjne podejścia RL.
+\item Przygotowanie streszczeń przejrzanych artykułów dla reszty zespołu.
+\item Przygotowanie prezentacji multimedialnych na MBwI1 i MBwI3.
+\item Prezentowanie wyników podczas MBwI1, MBwI2 i MBwI3.
+\item Przygotowanie raportu na MBwI2.
+\item Uruchomienie FLE lokalnie w celu sprawdzenia, czy środowisko działa poprawnie.
+\item Analiza MineDojo/Voyager i sposobu rozwiązania komunikacji między modelem zarządzającym a modelami wykonawczymi.
+\item Ocena możliwości implementacji podobnego mechanizmu w projekcie.
+\item Dodatkowy przegląd literatury w zakresie rozwiązań potencjalnie przydatnych w dalszej części projektu.
+\end{itemize}
+
+\subsection*{Igor Józefowicz}
+
+\begin{itemize}
+\item Kontakt z opiekunem projektu.
+\item Koordynacja prac zespołu, organizacja komunikacji i spotkań.
+\item Przegląd literatury i zapoznanie się z FLE.
+\item Współpraca przy przygotowaniu raportów na MBwI1 i MBwI2.
+\item Konfiguracja FLE na lokalnym komputerze.
+\item Wprowadzenie potrzebnych poprawek do lokalnej konfiguracji FLE.
+\item Uruchomienie testów małych modeli \textit{open-weights} na własnej karcie graficznej.
+\item Uruchomienie testów modeli własnościowych przez OpenAI API.
+\item Konfiguracja FLE na serwerze katedralnym.
+\item Uruchomienie większych modeli \textit{open-weights} na serwerze katedralnym.
+\item Przygotowanie i wykonanie eksperymentów oraz nadzór nad ich przebiegiem na serwerze.
+\item Prezentowanie wyników podczas MBwI1, MBwI2 i MBwI3.
+\item Przygotowanie prezentacji na podsumowanie pierwszego semestru zespołowego projektu badawczego.
+\item Prezentowanie podczas podsumowania pierwszego semestru zespołowego projektu badawczego.
+\item Przygotowanie raportu końcowego.
+\end{itemize}
+
+\section*{Podsumowanie}
+
+Po pierwszym semestrze projekt osiągnął wysoki stopień dojrzałości koncepcyjnej i metodologicznej, choć nie znajduje się jeszcze na etapie końcowej weryfikacji docelowej architektury HRL/MARL. Zespół wykonał pełny cykl prac przygotowawczych: od przeglądu literatury i SLR, przez analizę benchmarku FLE, po własny projekt eksperymentu i pilotaż~\cite{summary2026}.
+
+Najważniejszy wynik pierwszego semestru jest praktyczny: środowisko FLE jest właściwą i ambitną podstawą dalszych badań, ale proste poleganie na małych modelach \textit{open-weights} nie prowadzi obecnie do jakości porównywalnej z silniejszymi modelami własnościowymi. Drugi semestr powinien więc koncentrować się na właściwej architekturze HRL/MARL, integracji prostych polityk, uporządkowanej ewaluacji oraz ograniczonym, dobrze zaplanowanym wykorzystaniu modeli językowych jako komponentów pomocniczych.
+
+\begin{thebibliography}{99}
+
+\bibitem{hopkins2025}
+J. Hopkins, M. Bakler, A. Khan,
+\newblock \textit{Factorio Learning Environment},
+\newblock Advances in Neural Information Processing Systems (NeurIPS 2025), Datasets and Benchmarks Track,
+\newblock arXiv:2503.09617, 2025.
+
+\bibitem{kant2025}
+N. Kant,
+\newblock \textit{Develop AI Agents for System Engineering in Factorio},
+\newblock arXiv:2502.01492, 2025.
+
+\bibitem{jang2024}
+J. Jang, D. Klabjan, H. Liu, N. S. Patel, X. Li, B. Ananthanarayanan, H. Dauod, T.-H. Juang,
+\newblock \textit{Scalable Multi-agent Reinforcement Learning for Factory-wide Dynamic Scheduling},
+\newblock arXiv:2409.13571, 2024.
+
+\bibitem{schulman2017}
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov,
+\newblock \textit{Proximal Policy Optimization Algorithms},
+\newblock arXiv:1707.06347, 2017.
+
+\bibitem{rashid2018}
+T. Rashid, M. Samvelyan, C. S. de Witt, G. Farquhar, J. Foerster, S. Whiteson,
+\newblock \textit{QMIX: Monotonic Value Function Factorisation for Deep Multi-Agent Reinforcement Learning},
+\newblock Proceedings of ICML, 2018.
+
+\bibitem{yu2022}
+C. Yu, A. Velu, E. Vinitsky, J. Gao, Y. Wang, A. Bayen, Y. Wu,
+\newblock \textit{The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games},
+\newblock NeurIPS, 2022.
+
+\bibitem{pateria2021}
+S. Pateria, B. Subagdja, A. Tan, C. Quek,
+\newblock \textit{Hierarchical Reinforcement Learning: A Comprehensive Survey},
+\newblock ACM Computing Surveys, 54(5), 2021.
+
+\bibitem{mnih2015}
+V. Mnih et al.,
+\newblock \textit{Human-level Control Through Deep Reinforcement Learning},
+\newblock Nature, 518, 529--533, 2015.
+
+\bibitem{voyager2023}
+G. Wang, Y. Xie, Y. Jiang, A. Mandlekar, C. Xiao, Y. Zhu, L. Fan, A. Anandkumar,
+\newblock \textit{Voyager: An Open-Ended Embodied Agent with Large Language Models},
+\newblock arXiv:2305.16291, 2023.
+
+\bibitem{minedojo2022}
+L. Fan et al.,
+\newblock \textit{MineDojo: Building Open-Ended Embodied Agents with Internet-Scale Knowledge},
+\newblock arXiv:2206.08853, 2022.
+
+\bibitem{slr2026}
+I. Józefowicz, S. Zaborowski, A. Zarzycki,
+\newblock \textit{Systematyczny przegląd literatury dla HRL i MARL w Factorio Learning Environment},
+\newblock raport projektowy, 2026.
+
+\bibitem{pilot2026}
+A. Zarzycki, I. Józefowicz, S. Zaborowski,
+\newblock \textit{Research Design and Pilot Study},
+\newblock raport projektowy MBwI, 2026.
+
+\bibitem{review2026}
+A. Zarzycki, I. Józefowicz, S. Zaborowski,
+\newblock \textit{A Review of ``Factorio Learning Environment''},
+\newblock raport projektowy MBwI, 2026.
+
+\bibitem{summary2026}
+Zespół projektowy,
+\newblock \textit{Projekt badawczy -- prezentacja na podsumowanie pierwszego semestru},
+\newblock materiały wewnętrzne projektu, 2026.
+
+\end{thebibliography}
+
+\end{document}
